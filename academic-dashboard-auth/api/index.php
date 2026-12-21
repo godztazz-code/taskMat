@@ -17,6 +17,8 @@ $allowedPages = [
 
 if ($path === '/' || $page === 'index.php') {
     $page = 'login.php';
+} elseif (!str_ends_with($page, '.php')) {
+    $page .= '.php';
 }
 
 if (!in_array($page, $allowedPages, true)) {
