@@ -7,12 +7,16 @@ $allowedPages = [
     'index.php',
     'login.php',
     'register.php',
+    'logout.php',
     'dashboard.php',
+    'account.php',
+    'settings.php',
+    'add_task.php',
     'my_task.php',
     'priority_orbit.php',
     'study_planner.php',
     'risk_radar.php',
-    'logout.php'
+    'deadline_simulator.php'
 ];
 
 if ($path === '/' || $page === 'index.php') {
