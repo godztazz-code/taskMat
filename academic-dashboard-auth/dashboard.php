@@ -36,9 +36,10 @@ function deadlineLabel($date) {
 $notice = '';
 
 /* TAMBAH TUGAS */
-if ($_SERVER['REQUEST_METHOD'] === 'POST' &&
-    ($_POST['action'] ?? '') === 'add_task') {
-
+if (
+    $_SERVER['REQUEST_METHOD'] === 'POST' &&
+    ($_POST['action'] ?? '') === 'add_task'
+) {
     $title = trim($_POST['title'] ?? '');
     $subject = trim($_POST['subject'] ?? '');
     $deadline = $_POST['deadline'] ?? '';
@@ -50,11 +51,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' &&
         $deadline !== '' &&
         in_array($difficulty, ['Mudah', 'Sedang', 'Sulit'], true)
     ) {
-        $stmt = $pdo->prepare(
-            "INSERT INTO tasks
+        $stmt = $pdo->prepare("
+            INSERT INTO tasks
             (user_id, title, subject, deadline, estimated_hours, difficulty, status)
-            VALUES (?, ?, ?, ?, ?, ?, 'belum')"
-        );
+            VALUES (?, ?, ?, ?, ?, ?, 'belum')
+        ");
 
         $stmt->execute([
             $userId,
@@ -83,10 +84,11 @@ if (
         ? 'dikerjakan'
         : 'selesai';
 
-    $stmt = $pdo->prepare(
-        "UPDATE tasks SET status = ?
-         WHERE id = ? AND user_id = ?"
-    );
+    $stmt = $pdo->prepare("
+        UPDATE tasks
+        SET status = ?
+        WHERE id = ? AND user_id = ?
+    ");
 
     $stmt->execute([$newStatus, $taskId, $userId]);
 
@@ -98,17 +100,25 @@ if (isset($_GET['added'])) {
     $notice = 'Tugas berhasil ditambahkan!';
 }
 
-/* STATISTIK */
+/* STATISTIK - POSTGRESQL */
 $statsStmt = $pdo->prepare("
     SELECT
         COUNT(*) AS total,
-        COALESCE(SUM(status = 'dikerjakan'), 0) AS in_progress,
-        COALESCE(SUM(status = 'selesai'), 0) AS completed,
-        COALESCE(SUM(
-            status <> 'selesai'
-            AND deadline >= CURDATE()
-            AND deadline <= DATE_ADD(CURDATE(), INTERVAL 3 DAY)
-        ), 0) AS due_soon
+
+        COUNT(*) FILTER (
+            WHERE status = 'dikerjakan'
+        ) AS in_progress,
+
+        COUNT(*) FILTER (
+            WHERE status = 'selesai'
+        ) AS completed,
+
+        COUNT(*) FILTER (
+            WHERE status <> 'selesai'
+            AND deadline >= CURRENT_DATE
+            AND deadline <= CURRENT_DATE + INTERVAL '3 days'
+        ) AS due_soon
+
     FROM tasks
     WHERE user_id = ?
 ");
@@ -116,15 +126,21 @@ $statsStmt = $pdo->prepare("
 $statsStmt->execute([$userId]);
 $stats = $statsStmt->fetch();
 
-/* TUGAS PRIORITAS */
+/* TUGAS PRIORITAS - POSTGRESQL */
 $focusStmt = $pdo->prepare("
     SELECT *
     FROM tasks
-    WHERE user_id = ? AND status <> 'selesai'
+    WHERE user_id = ?
+    AND status <> 'selesai'
     ORDER BY
-        (deadline < CURDATE()) DESC,
+        (deadline < CURRENT_DATE) DESC,
         deadline ASC,
-        FIELD(difficulty, 'Sulit', 'Sedang', 'Mudah')
+        CASE difficulty
+            WHEN 'Sulit' THEN 1
+            WHEN 'Sedang' THEN 2
+            WHEN 'Mudah' THEN 3
+            ELSE 4
+        END
     LIMIT 1
 ");
 
@@ -135,7 +151,8 @@ $focusTask = $focusStmt->fetch();
 $upcomingStmt = $pdo->prepare("
     SELECT *
     FROM tasks
-    WHERE user_id = ? AND status <> 'selesai'
+    WHERE user_id = ?
+    AND status <> 'selesai'
     ORDER BY deadline ASC
     LIMIT 4
 ");
@@ -143,23 +160,35 @@ $upcomingStmt = $pdo->prepare("
 $upcomingStmt->execute([$userId]);
 $upcomingTasks = $upcomingStmt->fetchAll();
 
-/* GRAFIK BEBAN MINGGUAN */
+/* GRAFIK BEBAN MINGGUAN - POSTGRESQL */
 $weekStmt = $pdo->prepare("
-    SELECT DAYOFWEEK(deadline) AS day_num,
-    SUM(estimated_hours) AS hours
+    SELECT
+        EXTRACT(DOW FROM deadline)::INTEGER AS day_num,
+        SUM(estimated_hours) AS hours
     FROM tasks
     WHERE user_id = ?
     AND status <> 'selesai'
     AND deadline BETWEEN
-        DATE_SUB(CURDATE(), INTERVAL 6 DAY)
-        AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)
-    GROUP BY DAYOFWEEK(deadline)
+        CURRENT_DATE - INTERVAL '6 days'
+        AND CURRENT_DATE + INTERVAL '7 days'
+    GROUP BY EXTRACT(DOW FROM deadline)
 ");
 
 $weekStmt->execute([$userId]);
 $weekRows = $weekStmt->fetchAll();
 
-$weekHours = array_fill(1, 7, 0);
+/*
+    PostgreSQL EXTRACT(DOW):
+    Minggu = 0
+    Senin  = 1
+    Selasa = 2
+    Rabu   = 3
+    Kamis  = 4
+    Jumat  = 5
+    Sabtu  = 6
+*/
+
+$weekHours = array_fill(0, 7, 0);
 
 foreach ($weekRows as $row) {
     $weekHours[(int)$row['day_num']] = (int)$row['hours'];
@@ -702,8 +731,6 @@ $dayLabel = [
 
             </article>
 
-        </section>
-                    
         </section>
 
         <footer class="page-footer">
