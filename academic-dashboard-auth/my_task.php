@@ -43,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->execute([$taskId, $userId]);
     }
 
-    header('Location: my_tasks.php');
+    header('Location: my_task.php');
     exit;
 }
 
@@ -73,7 +73,7 @@ if ($filter !== 'semua') {
 }
 
 if ($search !== '') {
-    $sql .= " AND (title LIKE ? OR subject LIKE ?)";
+    $sql .= " AND (title ILIKE ? OR subject ILIKE ?)";
     $params[] = "%$search%";
     $params[] = "%$search%";
 }
@@ -96,9 +96,9 @@ $tasks = $stmt->fetchAll();
 $countStmt = $pdo->prepare("
     SELECT
         COUNT(*) AS total,
-        SUM(status = 'belum') AS pending,
-        SUM(status = 'dikerjakan') AS progress,
-        SUM(status = 'selesai') AS completed
+        COUNT(*) FILTER (WHERE status = 'belum') AS pending,
+        COUNT(*) FILTER (WHERE status = 'dikerjakan') AS progress,
+        COUNT(*) FILTER (WHERE status = 'selesai') AS completed
     FROM tasks
     WHERE user_id = ?
 ");

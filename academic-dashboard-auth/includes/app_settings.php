@@ -7,36 +7,29 @@ function ensureUserSettingsTable(PDO $pdo): void
         return;
     }
 
-    $exists = (bool) $pdo->query("SHOW TABLES LIKE 'user_settings'")->fetchColumn();
+    $exists = $pdo->query("SELECT to_regclass('public.user_settings')")->fetchColumn();
     if (!$exists) {
-        $colStmt = $pdo->prepare("
-            SELECT COLUMN_TYPE
-            FROM INFORMATION_SCHEMA.COLUMNS
-            WHERE TABLE_SCHEMA = DATABASE()
-              AND TABLE_NAME = 'users'
-              AND COLUMN_NAME = 'id'
-            LIMIT 1
-        ");
-        $colStmt->execute();
-        $userIdType = $colStmt->fetchColumn() ?: 'INT UNSIGNED';
-
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS user_settings (
-                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-                user_id {$userIdType} NOT NULL UNIQUE,
+                id BIGSERIAL PRIMARY KEY,
+                user_id BIGINT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
                 default_page VARCHAR(50) NOT NULL DEFAULT 'dashboard.php',
                 default_subject VARCHAR(100) NOT NULL DEFAULT '',
-                default_difficulty ENUM('Mudah', 'Sedang', 'Sulit') NOT NULL DEFAULT 'Sedang',
-                default_estimated_hours INT UNSIGNED NOT NULL DEFAULT 2,
-                due_soon_days INT UNSIGNED NOT NULL DEFAULT 3,
-                overview_task_limit INT UNSIGNED NOT NULL DEFAULT 4,
-                show_briefing TINYINT(1) NOT NULL DEFAULT 1,
-                calendar_default_view ENUM('month', 'week') NOT NULL DEFAULT 'month',
-                risk_sensitivity ENUM('normal', 'ketat', 'santai') NOT NULL DEFAULT 'normal',
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                CONSTRAINT fk_user_settings_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                default_difficulty VARCHAR(10) NOT NULL DEFAULT 'Sedang'
+                    CHECK (default_difficulty IN ('Mudah', 'Sedang', 'Sulit')),
+                default_estimated_hours INTEGER NOT NULL DEFAULT 2,
+                due_soon_days INTEGER NOT NULL DEFAULT 3,
+                overview_task_limit INTEGER NOT NULL DEFAULT 4,
+                show_briefing SMALLINT NOT NULL DEFAULT 1,
+                calendar_default_view VARCHAR(10) NOT NULL DEFAULT 'month'
+                    CHECK (calendar_default_view IN ('month', 'week')),
+                risk_sensitivity VARCHAR(10) NOT NULL DEFAULT 'normal'
+                    CHECK (risk_sensitivity IN ('normal', 'ketat', 'santai')),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
         ");
+        // Tutup akses lewat API publik Supabase
+        $pdo->exec("ALTER TABLE user_settings ENABLE ROW LEVEL SECURITY");
     }
 
     $checked = true;
@@ -129,16 +122,17 @@ function saveAppSettings(PDO $pdo, int $userId, array $data): void
             risk_sensitivity
         )
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE
-            default_page = VALUES(default_page),
-            default_subject = VALUES(default_subject),
-            default_difficulty = VALUES(default_difficulty),
-            default_estimated_hours = VALUES(default_estimated_hours),
-            due_soon_days = VALUES(due_soon_days),
-            overview_task_limit = VALUES(overview_task_limit),
-            show_briefing = VALUES(show_briefing),
-            calendar_default_view = VALUES(calendar_default_view),
-            risk_sensitivity = VALUES(risk_sensitivity)
+        ON CONFLICT (user_id) DO UPDATE SET
+            default_page = EXCLUDED.default_page,
+            default_subject = EXCLUDED.default_subject,
+            default_difficulty = EXCLUDED.default_difficulty,
+            default_estimated_hours = EXCLUDED.default_estimated_hours,
+            due_soon_days = EXCLUDED.due_soon_days,
+            overview_task_limit = EXCLUDED.overview_task_limit,
+            show_briefing = EXCLUDED.show_briefing,
+            calendar_default_view = EXCLUDED.calendar_default_view,
+            risk_sensitivity = EXCLUDED.risk_sensitivity,
+            updated_at = CURRENT_TIMESTAMP
     ");
 
     $stmt->execute([
