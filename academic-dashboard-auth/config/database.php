@@ -1,6 +1,5 @@
 <?php
 
-// LOAD FILE .ENV UNTUK LOCAL DEVELOPMENT
 $envPath = __DIR__ . '/../includes/.env';
 
 if (file_exists($envPath)) {
