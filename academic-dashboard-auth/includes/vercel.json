@@ -7,8 +7,12 @@
     },
     "routes": [
         {
-            "src": "/(.*)",
-            "dest": "/api/$1"
+            "src": "^/$",
+            "dest": "/api/index.php"
+        },
+        {
+            "src": "^/(.*\\.php)$",
+            "dest": "/api/index.php"
         }
     ]
 }

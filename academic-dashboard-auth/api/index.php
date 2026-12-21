@@ -1,26 +1,34 @@
-
 <?php
 
-header("Content-Type: application/json; charset=UTF-8");
-header("Access-Control-Allow-Origin: *");
-header("Access-Control-Allow-Methods: GET, POST, OPTIONS");
-header("Access-Control-Allow-Headers: Content-Type, Authorization");
+$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+$page = basename($path);
 
-// Menangani preflight request
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    http_response_code(200);
-    exit;
+$allowedPages = [
+    'index.php',
+    'login.php',
+    'register.php',
+    'dashboard.php',
+    'my_task.php',
+    'priority_orbit.php',
+    'study_planner.php',
+    'risk_radar.php',
+    'logout.php'
+];
+
+if ($path === '/' || $page === 'index.php') {
+    $page = 'login.php';
 }
 
-// Informasi API
-http_response_code(200);
+if (!in_array($page, $allowedPages, true)) {
+    http_response_code(404);
+    exit('404 - Halaman tidak ditemukan');
+}
 
-echo json_encode([
-    "success" => true,
-    "message" => "Academic Dashboard API berhasil dijalankan!",
-    "application" => "Academic Dashboard",
-    "database" => "Supabase PostgreSQL",
-    "status" => "online",
-    "version" => "1.0.0"
-], JSON_PRETTY_PRINT);
+$file = __DIR__ . '/../' . $page;
 
+if (!file_exists($file)) {
+    http_response_code(404);
+    exit('File halaman tidak ditemukan: ' . htmlspecialchars($page));
+}
+
+require $file;
